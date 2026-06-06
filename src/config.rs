@@ -227,6 +227,12 @@ pub enum BindingAction {
     /// Resets the font size.
     #[serde(rename = "ResetFontSize")]
     ResetFontSize,
+   /// Toggles the torus terminal view.
+    #[serde(rename = "ToggleTorusMode")]
+    ToggleTorusMode,
+    /// Toggles the C-shaped terminal view.
+    #[serde(rename = "ToggleCruxMode")]
+    ToggleCruxMode,
 }
 
 /// Font configuration.

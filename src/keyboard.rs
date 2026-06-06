@@ -194,6 +194,23 @@ impl FromWorld for TerminalKeyBindings {
                 },
                 BindingAction::ResetFontSize,
             ),
+            KeyBinding::new(
+                KeyCode::KeyT,
+                BindingModifiers {
+                    control: true,
+                    alt: true,
+                    ..default() },
+                BindingAction::ToggleTorusMode,
+            ),
+            KeyBinding::new(
+                KeyCode::KeyC,
+                BindingModifiers {
+                    control: true,
+                    alt: true,
+                    ..default()
+                },
+                BindingAction::ToggleCruxMode,
+            ),
         ];
 
         for binding in &app_config.bindings.keys {
@@ -367,6 +384,33 @@ pub fn handle_keyboard_input(
                     } else {
                         let previous_mode = params.presentation.mode;
                         params.presentation.toggle_mobius_mode();
+                        params
+                            .mobius_transition
+                            .begin_enter(previous_mode, &params.plane_view);
+                    }
+                    params.selection.clear();
+                    params.redraw.request();
+                    continue;
+                }
+                BindingAction::ToggleTorusMode => {
+                    params.presentation.toggle_torus_mode();
+                    params.selection.clear();
+                    params.redraw.request();
+                    continue;
+                }
+                BindingAction::ToggleCruxMode => {
+                    if params.presentation.mode == TerminalPresentationMode::Crux3d {
+                        let current_zoom = if params.mobius_transition.active {
+                            params.mobius_transition.current_zoom()
+                        } else {
+                            params.plane_view.zoom
+                        };
+                        params
+                            .mobius_transition
+                            .begin_exit(&params.plane_view, current_zoom);
+                    } else {
+                        let previous_mode = params.presentation.mode;
+                        params.presentation.toggle_crux_mode();
                         params
                             .mobius_transition
                             .begin_enter(previous_mode, &params.plane_view);

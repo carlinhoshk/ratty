@@ -275,13 +275,17 @@ pub fn apply_inline_objects(
 ) {
     let sprite_visibility = match presentation.mode {
         TerminalPresentationMode::Flat2d => Visibility::Visible,
-        TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d => {
+        TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d => {
             Visibility::Hidden
         }
     };
     let plane_visibility = match presentation.mode {
         TerminalPresentationMode::Flat2d => Visibility::Hidden,
-        TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d => {
+        TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d => {
             Visibility::Visible
         }
     };
@@ -345,6 +349,8 @@ pub(crate) fn redraw_soft_terminal(mut params: RedrawParams) {
     let force_live_redraw = matches!(
         presentation.mode,
         TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
     ) && !app_config.cursor.model.visible;
     if !needs_redraw && !force_live_redraw && model_load_state.loaded {
         return;
@@ -372,6 +378,8 @@ pub(crate) fn redraw_soft_terminal(mut params: RedrawParams) {
     if matches!(
         presentation.mode,
         TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
     ) {
         sync_terminal_debug_image(terminal, images, screen);
     }
@@ -380,10 +388,12 @@ pub(crate) fn redraw_soft_terminal(mut params: RedrawParams) {
     if matches!(
         presentation.mode,
         TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
     ) {
         sync_plane_texture(
             terminal.back_image_handle.as_ref(),
-            plane_back_materials,
+        plane_back_materials,
             materials,
         );
     }
@@ -451,6 +461,8 @@ pub(crate) fn sync_inline_objects(mut params: SyncInlineParams) {
     let force_warp_sync = matches!(
         presentation.mode,
         TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
     ) && plane_warp.amount > 0.0
         && !inline_objects.anchors.is_empty();
     if !force_warp_sync && !inline_objects.needs_sync(viewport.size, terminal.cols, terminal.rows) {
@@ -592,7 +604,9 @@ fn sync_kitty_inline_image(
         Transform::from_translation(Vec3::new(layout.center_x, layout.center_y, 5.0)),
         match ctx.mode {
             TerminalPresentationMode::Flat2d => Visibility::Visible,
-            TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d => {
+            TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+            | TerminalPresentationMode::Torus3d
+            | TerminalPresentationMode::Crux3d => {
                 Visibility::Hidden
             }
         },
@@ -856,7 +870,9 @@ pub(crate) fn sync_rgp_objects(mut params: RgpSyncParams) {
                 transform.scale = object_scale;
                 *visibility = Visibility::Visible;
             }
-            TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d => {
+            TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+            | TerminalPresentationMode::Torus3d
+            | TerminalPresentationMode::Crux3d => {
                 let Ok(plane_transform) = plane_query.single() else {
                     *visibility = Visibility::Hidden;
                     continue;
@@ -1103,6 +1119,10 @@ pub fn animate_terminal_plane_warp(
         }
         // Reapply the strip every frame so mode switches and time-based motion are visible.
         TerminalPresentationMode::Mobius3d => true,
+        // Reapply the torus every frame for time-based rotation.
+        TerminalPresentationMode::Torus3d => true,
+        // Reapply the crux every frame for time-based rotation.
+        TerminalPresentationMode::Crux3d => true,
     };
     if !needs_update {
         return;
@@ -1128,7 +1148,7 @@ pub fn animate_terminal_plane_warp(
     );
 }
 
-/// Advances the Mobius transition and restores normal 3D interaction when it completes.
+/// Advances the animated transition and restores normal 3D interaction when it completes.
 pub fn animate_mobius_transition(
     time: Res<Time>,
     mut presentation: ResMut<TerminalPresentation>,
@@ -1136,7 +1156,10 @@ pub fn animate_mobius_transition(
     mut plane_view: ResMut<TerminalPlaneView>,
     mut redraw: ResMut<TerminalRedrawState>,
 ) {
-    if presentation.mode != TerminalPresentationMode::Mobius3d {
+    let transition_mode =
+        presentation.mode == TerminalPresentationMode::Mobius3d
+        || presentation.mode == TerminalPresentationMode::Crux3d;
+    if !transition_mode {
         mobius_transition.stop();
         return;
     }
@@ -1165,14 +1188,16 @@ fn active_mobius_progress(
     mode: TerminalPresentationMode,
     mobius_transition: &MobiusTransition,
 ) -> f32 {
-    if mode != TerminalPresentationMode::Mobius3d {
-        return 0.0;
-    }
-
-    if mobius_transition.active {
-        mobius_transition.morph_progress()
-    } else {
-        1.0
+    match mode {
+        TerminalPresentationMode::Mobius3d | TerminalPresentationMode::Crux3d => {
+            if mobius_transition.active {
+                mobius_transition.morph_progress()
+            } else {
+                1.0
+            }
+        }
+        TerminalPresentationMode::Torus3d => 1.0,
+        _ => 0.0,
     }
 }
 
@@ -1205,7 +1230,10 @@ fn apply_plane_warp(
         position[1] = point.y;
         position[2] = match mode {
             TerminalPresentationMode::Plane3d => point.z * direction,
-            TerminalPresentationMode::Flat2d | TerminalPresentationMode::Mobius3d => point.z,
+            TerminalPresentationMode::Flat2d
+            | TerminalPresentationMode::Mobius3d
+            | TerminalPresentationMode::Torus3d
+            | TerminalPresentationMode::Crux3d => point.z,
         };
     }
 }
@@ -1308,7 +1336,9 @@ fn cursor_pose(
                 Visibility::Visible
             },
         ),
-        TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d => {
+        TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d => {
             let Ok(plane_transform) = ctx.plane_query.single() else {
                 return (Vec3::ZERO, Quat::IDENTITY, scale, Visibility::Hidden);
             };
@@ -1373,6 +1403,18 @@ fn plane_surface_point(
                 mobius_surface_point(local_x, local_y, warp_amount, elapsed_secs, depth_offset);
             source_point.lerp(target_point, mobius_progress)
         }
+        TerminalPresentationMode::Torus3d => {
+            let source_point = Vec3::new(local_x, local_y, depth_offset);
+            let target_point =
+                torus_surface_point(local_x, local_y, warp_amount, elapsed_secs, depth_offset);
+            source_point.lerp(target_point, mobius_progress)
+        }
+        TerminalPresentationMode::Crux3d => {
+            let source_point = Vec3::new(local_x, local_y, depth_offset);
+            let target_point =
+                crux_surface_point(local_x, local_y, warp_amount, elapsed_secs, depth_offset);
+            source_point.lerp(target_point, mobius_progress)
+        }
     }
 }
 
@@ -1396,5 +1438,38 @@ fn mobius_surface_point(
         ring * angle.cos(),
         ring * angle.sin(),
         width * sin_half * 320.0 + depth_offset,
+    )
+}
+
+fn torus_surface_point(local_x: f32, local_y: f32, warp_amount: f32, elapsed_secs: f32, depth_offset: f32) -> Vec3 {
+    let u = local_x * std::f32::consts::TAU;           // 0..2π no eixo X
+    let v = local_y * std::f32::consts::TAU * 0.5;     // 0..π no eixo Y
+    let big_r = 0.22 + warp_amount * 0.02;             // raio do anel
+    let small_r = 0.08 + warp_amount * 0.01;           // raio do tubo
+    let pulse = 1.0 + 0.03 * (elapsed_secs * 1.5).sin(); // animação sutil
+
+    let cos_u = u.cos();
+    let sin_u = u.sin();
+    let cos_v = (v * pulse).cos();
+    let sin_v = (v * pulse).sin();
+
+    Vec3::new(
+        (big_r + small_r * cos_v) * cos_u,
+        (big_r + small_r * cos_v) * sin_u,
+        small_r * sin_v * 400.0 + depth_offset,
+    )
+}
+
+fn crux_surface_point(local_x: f32, local_y: f32, warp_amount: f32, _elapsed_secs: f32, depth_offset: f32) -> Vec3 {
+    let total_angle = std::f32::consts::TAU * 0.75;
+    let angle = (local_x + 0.5) * total_angle + std::f32::consts::FRAC_PI_4;
+    let radius = 0.24 + warp_amount * 0.015;
+    let width = local_y * (0.03 + warp_amount * 0.005);
+    let ring = radius + width;
+
+    Vec3::new(
+        ring * angle.cos(),
+        ring * angle.sin(),
+        width * 400.0 + depth_offset,
     )
 }

@@ -215,8 +215,11 @@ pub(crate) fn handle_mouse_input(
     };
     let mouse_mode = runtime.parser.screen().mouse_protocol_mode();
     let mouse_encoding = runtime.parser.screen().mouse_protocol_encoding();
-    let mobius_animating =
-        presentation.mode == TerminalPresentationMode::Mobius3d && mobius_transition.active;
+    let transition_animating =
+        (presentation.mode == TerminalPresentationMode::Mobius3d
+            || presentation.mode == TerminalPresentationMode::Crux3d)
+        && mobius_transition.active;
+    let mobius_animating = transition_animating;
     let forward_mouse = presentation.mode == TerminalPresentationMode::Flat2d
         && mouse_mode != MouseProtocolMode::None;
 
@@ -233,6 +236,8 @@ pub(crate) fn handle_mouse_input(
         if matches!(
             presentation.mode,
             TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
         ) {
             if plane_view.rotating {
                 if let Some(last) = plane_view.last_rotate_cursor {
@@ -313,6 +318,8 @@ pub(crate) fn handle_mouse_input(
                 } else if matches!(
                     presentation.mode,
                     TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
                 ) {
                     plane_view.rotating = true;
                     plane_view.last_rotate_cursor = selection.cursor_position();
@@ -337,6 +344,8 @@ pub(crate) fn handle_mouse_input(
                 } else if matches!(
                     presentation.mode,
                     TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
                 ) {
                     plane_view.rotating = false;
                     plane_view.last_rotate_cursor = selection.cursor_position();
@@ -392,6 +401,8 @@ pub(crate) fn handle_mouse_input(
                 if matches!(
                     presentation.mode,
                     TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
                 ) =>
             {
                 plane_view.panning = true;
@@ -401,6 +412,8 @@ pub(crate) fn handle_mouse_input(
                 if matches!(
                     presentation.mode,
                     TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
                 ) =>
             {
                 plane_view.panning = false;
@@ -436,6 +449,8 @@ pub(crate) fn handle_mouse_input(
         } else if matches!(
             presentation.mode,
             TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d
+        | TerminalPresentationMode::Torus3d
+        | TerminalPresentationMode::Crux3d
         ) && delta != 0.0
         {
             plane_view.zoom = (plane_view.zoom - delta).clamp(0.1, 4.0);

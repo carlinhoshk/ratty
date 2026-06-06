@@ -73,6 +73,10 @@ pub enum TerminalPresentationMode {
     Plane3d,
     /// Mobius-strip 3D presentation.
     Mobius3d,
+    /// Toroidal 3D presentation.
+    Torus3d,
+    /// C-shaped 3D presentation.
+    Crux3d,
 }
 
 impl TerminalPresentationMode {
@@ -84,6 +88,14 @@ impl TerminalPresentationMode {
     /// Returns whether the mode uses the Mobius-strip terminal surface.
     pub const fn is_mobius(self) -> bool {
         matches!(self, Self::Mobius3d)
+    }
+
+    pub const fn is_torus(self) -> bool {
+        matches!(self, Self::Torus3d)
+    }
+
+    pub const fn is_crux(self) -> bool {
+        matches!(self, Self::Crux3d)
     }
 }
 
@@ -99,9 +111,10 @@ impl TerminalPresentation {
     pub fn toggle_plane_mode(&mut self) {
         self.mode = match self.mode {
             TerminalPresentationMode::Flat2d => TerminalPresentationMode::Plane3d,
-            TerminalPresentationMode::Plane3d | TerminalPresentationMode::Mobius3d => {
-                TerminalPresentationMode::Flat2d
-            }
+            TerminalPresentationMode::Plane3d
+            | TerminalPresentationMode::Mobius3d
+            | TerminalPresentationMode::Torus3d
+            | TerminalPresentationMode::Crux3d => TerminalPresentationMode::Flat2d,
         };
     }
 
@@ -109,9 +122,23 @@ impl TerminalPresentation {
     pub fn toggle_mobius_mode(&mut self) {
         self.mode = match self.mode {
             TerminalPresentationMode::Mobius3d => TerminalPresentationMode::Flat2d,
-            TerminalPresentationMode::Flat2d | TerminalPresentationMode::Plane3d => {
-                TerminalPresentationMode::Mobius3d
-            }
+            TerminalPresentationMode::Flat2d
+            | TerminalPresentationMode::Plane3d
+            | TerminalPresentationMode::Torus3d
+            | TerminalPresentationMode::Crux3d => TerminalPresentationMode::Mobius3d,
+        };
+    }
+    pub fn toggle_torus_mode(&mut self) {
+        self.mode = match self.mode {
+            TerminalPresentationMode::Torus3d => TerminalPresentationMode::Flat2d,
+            _ => TerminalPresentationMode::Torus3d,
+        };
+    }
+
+    pub fn toggle_crux_mode(&mut self) {
+        self.mode = match self.mode {
+            TerminalPresentationMode::Crux3d => TerminalPresentationMode::Flat2d,
+            _ => TerminalPresentationMode::Crux3d,
         };
     }
 }
@@ -387,17 +414,22 @@ pub(crate) fn apply_terminal_presentation(
     } = &mut params;
     let is_3d = presentation.mode.is_3d();
     let is_mobius = presentation.mode.is_mobius();
-    let yaw = if is_mobius && mobius_transition.active {
+    let is_torus = presentation.mode.is_torus();
+    let is_crux = presentation.mode.is_crux();
+    let is_closed_surface = is_mobius || is_torus || is_crux;
+    let transition_active = mobius_transition.active
+        && (is_mobius || is_crux);
+    let yaw = if transition_active {
         mobius_transition.current_yaw()
     } else {
         plane_view.yaw
     };
-    let pitch = if is_mobius && mobius_transition.active {
+    let pitch = if transition_active {
         mobius_transition.current_pitch()
     } else {
         plane_view.pitch
     };
-    let camera_offset = if is_mobius && mobius_transition.active {
+    let camera_offset = if transition_active {
         mobius_transition.current_camera_offset()
     } else {
         plane_view.camera_offset
@@ -424,7 +456,7 @@ pub(crate) fn apply_terminal_presentation(
     for mut visibility in &mut visibility_queries.p2() {
         // A Mobius strip is one continuous ribbon, so the separate back sheet model does not map
         // cleanly. Render the front material double-sided instead.
-        *visibility = if is_3d && !is_mobius {
+        *visibility = if is_3d && !is_closed_surface {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -434,7 +466,7 @@ pub(crate) fn apply_terminal_presentation(
     if let Ok(front_material) = plane_materials.single()
         && let Some(material) = materials.get_mut(&front_material.0)
     {
-        material.cull_mode = if is_mobius { None } else { Some(Face::Back) };
+        material.cull_mode = if is_closed_surface { None } else { Some(Face::Back) };
     }
 
     for mut transform in &mut plane_transforms.p0() {
@@ -449,7 +481,7 @@ pub(crate) fn apply_terminal_presentation(
         if is_3d {
             transform.rotation =
                 Quat::from_euler(EulerRot::XYZ, pitch, yaw + std::f32::consts::PI, 0.0);
-            transform.translation = if is_mobius {
+            transform.translation = if is_mobius || is_crux {
                 Vec3::ZERO
             } else {
                 Vec3::new(0.0, 0.0, -2.0)
@@ -462,7 +494,7 @@ pub(crate) fn apply_terminal_presentation(
 
     for (mut projection, mut transform) in &mut plane_transforms.p2() {
         if let Projection::Orthographic(ortho) = projection.as_mut() {
-            let zoom = if is_mobius && mobius_transition.active {
+            let zoom = if transition_active {
                 mobius_transition.current_zoom()
             } else {
                 plane_view.zoom

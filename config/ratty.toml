@@ -49,6 +49,8 @@ keys = [
   { key = "M", with = "Control | alt", action = "ToggleMobiusMode" },
   { key = "Up", with = "Control | alt", action = "IncreaseWarp" },
   { key = "Down", with = "Control | alt", action = "DecreaseWarp" },
+  { key = "T", with = "Control | alt", action = "ToggleTorusMode" },
+  { key = "C", with = "Control | alt", action = "ToggleCruxMode" },
 ]
 
 [theme]
